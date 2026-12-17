@@ -15,7 +15,17 @@ TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' \
     | git credential fill 2>/dev/null | grep '^password=' | cut -d= -f2)
 [ -n "$TOKEN" ] || { echo "!! git credential 里没有 github.com 的 token"; exit 1; }
 
-api() { curl -fsS -H "Authorization: token $TOKEN" "$@"; }
+# 本机实测：Git Bash 自带 curl（mingw/schannel）走 Clash 代理 TLS 握手失败，
+# Windows 自带 curl.exe 正常——优先用后者
+CURL=/c/Windows/System32/curl.exe
+[ -x "$CURL" ] || CURL=curl
+
+# 文件名转 URL 百分号编码（含中文文件名；全量编码服务端会正确解码）
+urlencode() {
+    printf '%s' "$1" | od -An -tx1 | tr -d ' \n' | sed 's/../%&/g'
+}
+
+api() { "$CURL" -fsS -H "Authorization: token $TOKEN" "$@"; }
 
 # Release：有则复用，无则建
 REL_ID=$(api "https://api.github.com/repos/$REPO/releases/tags/$TAG" \
@@ -52,17 +62,18 @@ upload_one() {
     shafile="$f.sha256"
     if [ ! -f "$shafile" ]; then sha256sum "$f" > "$shafile"; fi
     del_asset "$name"; del_asset "$name.sha256"
+    enc=$(urlencode "$name")
     echo "== 上传 $name ($(du -m "$f" | cut -f1) MB) =="
-    curl -fsS -X POST -H "Authorization: token $TOKEN" \
+    "$CURL" -fsS -X POST -H "Authorization: token $TOKEN" \
         -H "Content-Type: application/octet-stream" \
         --data-binary "@$f" \
-        "https://uploads.github.com/repos/$REPO/releases/$REL_ID/assets?name=$name" \
+        "https://uploads.github.com/repos/$REPO/releases/$REL_ID/assets?name=$enc" \
         | grep -o '"browser_download_url": *"[^"]*"' || true
     echo "== 上传 $name.sha256 =="
-    curl -fsS -X POST -H "Authorization: token $TOKEN" \
+    "$CURL" -fsS -X POST -H "Authorization: token $TOKEN" \
         -H "Content-Type: application/octet-stream" \
         --data-binary "@$shafile" \
-        "https://uploads.github.com/repos/$REPO/releases/$REL_ID/assets?name=$name.sha256" \
+        "https://uploads.github.com/repos/$REPO/releases/$REL_ID/assets?name=$enc.sha256" \
         | grep -o '"browser_download_url": *"[^"]*"' || true
 }
 
