@@ -10,6 +10,8 @@
 2. **一次交付 = 一个 Release**，tag 命名 `<项目>-<版本>`，如 `pg-foundation-v1`。
    同一 tag 的资产可重传覆盖（脚本处理幂等）。
 3. 每个大文件自动带 `.sha256`，内网下载后先校验再使用。
+4. **本仓公开**（内网免认证直接下载）。因此**内部敏感文件禁止放本仓**——
+   含密码、内网地址、未公开业务数据的交付一律不走 ferry。
 
 ## 上传（外网机，Git Bash）
 
@@ -23,14 +25,12 @@ bash upload.sh pg-foundation-v1 \
 
 token 自动从 `git credential` 取（就是平时 push GitHub 用的那个），不用手填。
 
-## 内网下载
+## 内网下载（公开仓，免认证）
 
 ```bash
-TOKEN=<fzl194的PAT>   # 私有仓需要；问构建机要，或 GitHub Settings→Tokens 生成
 BASE=https://github.com/fzl194/ferry/releases/download
 
-curl -L -H "Authorization: token $TOKEN" \
-     -o pg-foundation-pg18-v1.tar.gz \
+curl -L -o pg-foundation-pg18-v1.tar.gz \
      $BASE/pg-foundation-v1/pg-foundation-pg18-v1.tar.gz
 sha256sum -c pg-foundation-pg18-v1.tar.gz.sha256
 ```
